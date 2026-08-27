@@ -2,6 +2,26 @@
 <html lang="en" class="h-full bg-slate-950 text-slate-100 antialiased">
   <head>
     <meta charset="UTF-8" />
+    <script>
+      // Safe environment shim for window.fetch in sandboxed iframe contexts
+      (function() {
+        try {
+          var originalFetch = window.fetch;
+          Object.defineProperty(window, 'fetch', {
+            get: function() {
+              return originalFetch;
+            },
+            set: function(fn) {
+              originalFetch = fn;
+            },
+            configurable: true,
+            enumerable: true
+          });
+        } catch (e) {
+          // Ignore if environment forbids property redefinition
+        }
+      })();
+    </script>
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>The Lenny Growth Assistant</title>
     <meta name="description" content="Transcript-grounded AI growth advisor and Ship 30 essay generator powered by Lenny's Podcast knowledge." />
