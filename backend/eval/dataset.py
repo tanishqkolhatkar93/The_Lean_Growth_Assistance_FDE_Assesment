@@ -1,0 +1,148 @@
+"""
+Evaluation dataset for product & growth retrieval benchmarks on Lenny's Podcast knowledge base.
+"""
+from typing import Any, Dict, List
+
+# Benchmark evaluation dataset with 20 representative product & growth questions
+EVALUATION_DATASET: List[Dict[str, Any]] = [
+    {
+        "id": "eval_01",
+        "question": "What is the difference between growth loops and traditional funnels according to Casey Winters?",
+        "topic": "Growth Strategy",
+        "expected_guest": "Casey Winters",
+        "keywords": ["growth loops", "funnels", "retention", "reinvestment", "acquisition"],
+    },
+    {
+        "id": "eval_02",
+        "question": "How does Brian Chesky explain founder mode and designing product culture at Airbnb?",
+        "topic": "Leadership & Culture",
+        "expected_guest": "Brian Chesky",
+        "keywords": ["founder mode", "airbnb", "design", "culture", "details"],
+    },
+    {
+        "id": "eval_03",
+        "question": "What are the core mechanics of product-led growth (PLG) and self-serve onboarding explained by Elena Verna?",
+        "topic": "Product-Led Growth",
+        "expected_guest": "Elena Verna",
+        "keywords": ["product-led growth", "plg", "onboarding", "self-serve", "monetization"],
+    },
+    {
+        "id": "eval_04",
+        "question": "How does Shreyas Doshi define the LNO framework for PM time management and high-impact prioritization?",
+        "topic": "Career & Productivity",
+        "expected_guest": "Shreyas Doshi",
+        "keywords": ["lno framework", "leverage", "neutral", "overhead", "prioritization"],
+    },
+    {
+        "id": "eval_05",
+        "question": "What frameworks does Marty Cagan recommend for empowering product teams over feature factories?",
+        "topic": "Product Leadership",
+        "expected_guest": "Marty Cagan",
+        "keywords": ["empowered teams", "feature factory", "outcomes", "product discovery"],
+    },
+    {
+        "id": "eval_06",
+        "question": "How does Madhavan Ramanujam advise companies on pricing and packaging products before building features?",
+        "topic": "Monetization & Pricing",
+        "expected_guest": "Madhavan Ramanujam",
+        "keywords": ["pricing", "willingness to pay", "packaging", "monetization"],
+    },
+    {
+        "id": "eval_07",
+        "question": "What are the essential signs of true product-market fit (PMF) and retention curve flattening?",
+        "topic": "Product-Market Fit",
+        "expected_guest": "Brian Balfour",
+        "keywords": ["product-market fit", "retention curves", "pmf", "churn"],
+    },
+    {
+        "id": "eval_08",
+        "question": "How does Nikita Bier engineer viral loops and organic consumer app distribution?",
+        "topic": "Consumer & Virality",
+        "expected_guest": "Nikita Bier",
+        "keywords": ["virality", "invite loops", "gas", "tbh", "consumer growth"],
+    },
+    {
+        "id": "eval_09",
+        "question": "What is Rahul Vohra's engine for quantifying and increasing Product-Market Fit score at Superhuman?",
+        "topic": "Product-Market Fit",
+        "expected_guest": "Rahul Vohra",
+        "keywords": ["superhuman", "pmf score", "somewhat disappointed", "survey"],
+    },
+    {
+        "id": "eval_10",
+        "question": "How should product leaders structure continuous customer discovery interviews according to Teresa Torres?",
+        "topic": "User Research",
+        "expected_guest": "Teresa Torres",
+        "keywords": ["continuous discovery", "opportunity solution tree", "customer interviews"],
+    },
+    {
+        "id": "eval_11",
+        "question": "What metrics and North Star indicators determine marketplace liquidity according to Dan Hockenmaier?",
+        "topic": "Marketplaces",
+        "expected_guest": "Dan Hockenmaier",
+        "keywords": ["marketplace", "liquidity", "supply", "demand", "take rate"],
+    },
+    {
+        "id": "eval_12",
+        "question": "How does April Dunford recommend positioning a B2B product to win against category incumbents?",
+        "topic": "Product Marketing",
+        "expected_guest": "April Dunford",
+        "keywords": ["positioning", "category", "differentiation", "b2b", "competitors"],
+    },
+    {
+        "id": "eval_13",
+        "question": "What are the stages of scaling enterprise B2B sales and outbound pipeline as shared by Pete Kazanjy?",
+        "topic": "Sales & GTM",
+        "expected_guest": "Pete Kazanjy",
+        "keywords": ["enterprise sales", "outbound", "sales pipeline", "b2b sales"],
+    },
+    {
+        "id": "eval_14",
+        "question": "How does Ronny Kohavi prevent common pitfalls and statistical fallacies in A/B experimentation?",
+        "topic": "Experimentation",
+        "expected_guest": "Ronny Kohavi",
+        "keywords": ["a/b testing", "experimentation", "p-value", "twyman's law"],
+    },
+    {
+        "id": "eval_15",
+        "question": "What are the key differences between managing consumer vs B2B product roadmaps according to Julie Zhuo?",
+        "topic": "Product Management",
+        "expected_guest": "Julie Zhuo",
+        "keywords": ["roadmap", "b2b", "consumer", "design", "metrics"],
+    },
+    {
+        "id": "eval_16",
+        "question": "How does Ethan Evans advise engineering and product leaders to get promoted to executive levels?",
+        "topic": "Career Growth",
+        "expected_guest": "Ethan Evans",
+        "keywords": ["executive", "promotion", "amazon", "leadership", "influence"],
+    },
+    {
+        "id": "eval_17",
+        "question": "How does Bob Moesta apply Jobs to Be Done (JTBD) forces to uncover customer purchasing switching behavior?",
+        "topic": "Jobs to be Done",
+        "expected_guest": "Bob Moesta",
+        "keywords": ["jobs to be done", "jtbd", "push pull", "habits", "anxiety"],
+    },
+    {
+        "id": "eval_18",
+        "question": "What hiring rubrics and interview loops does Gokul Rajaram use to spot world-class product talent?",
+        "topic": "Hiring & Talent",
+        "expected_guest": "Gokul Rajaram",
+        "keywords": ["hiring", "interviews", "sparks", "pm hiring", "craft"],
+    },
+    {
+        "id": "eval_19",
+        "question": "How does Deb Liu recommend handling organizational conflict and cross-functional team alignment?",
+        "topic": "Leadership",
+        "expected_guest": "Deb Liu",
+        "keywords": ["alignment", "influence", "conflict", "cross-functional"],
+    },
+    {
+        "id": "eval_20",
+        "question": "What operational cadence does Stewart Butterfield recommend for team communication and Slack workflows?",
+        "topic": "Team Operations",
+        "expected_guest": "Stewart Butterfield",
+        "keywords": ["slack", "communication", "cadence", "team workflows"],
+    },
+]

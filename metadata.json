@@ -1,0 +1,6 @@
+{
+  "name": "Lenny Growth Assistant",
+  "description": "Grounded AI growth advisor and essay generator powered by Lenny's Podcast transcripts with multi-provider LLM support, agent skills, and secure artifact rendering.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
