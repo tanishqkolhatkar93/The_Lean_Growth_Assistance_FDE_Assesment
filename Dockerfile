@@ -36,11 +36,16 @@ COPY --from=builder /app/data ./data
 COPY --from=builder /app/agent-transcripts ./agent-transcripts
 COPY --from=builder /app/server.ts ./server.ts
 
+# Install Python backend runtime dependencies (FastAPI, uvicorn, psycopg2, etc.)
+RUN python3 -m pip install --no-cache-dir -r backend/requirements.txt
+
 # Ingest initial podcast transcripts on startup if database is empty
 RUN python3 -m backend.data.loader --input agent-transcripts || true
 
 ENV NODE_ENV=production
 ENV PORT=3000
+# Ensure the Node server locates the correct Python interpreter
+ENV PYTHON_CMD=python3
 EXPOSE 3000
 
 CMD ["node", "dist/server.cjs"]

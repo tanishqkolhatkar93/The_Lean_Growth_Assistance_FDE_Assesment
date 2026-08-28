@@ -40,6 +40,10 @@ ENV/
 *.sqlite3
 backend/data/*.db
 
+# Raw transcript data & archives (large, re-downloadable; ingested at runtime)
+data/transcripts/
+*.zip
+
 # OS / Editor files
 .DS_Store
 Thumbs.db

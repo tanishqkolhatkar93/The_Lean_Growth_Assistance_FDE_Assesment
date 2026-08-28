@@ -2,7 +2,7 @@
 Agent Orchestrator connecting AgentRouter with Skills (QA, Ship30, Artifact) and Provider Abstraction.
 """
 import logging
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional
 
 from backend.agent.router import AgentRouter
 from backend.agent.skills import ArtifactSkill, QASkill, Ship30Skill
@@ -41,9 +41,13 @@ class AgentOrchestrator:
         user_query: str,
         forced_route: Optional[RouteType] = None,
         guest_filter: Optional[str] = None,
+        history: Optional[List[Dict[str, str]]] = None,
     ) -> AgentResponse:
         """
         Processes a user request through classification and targeted skill execution.
+
+        `history` is an optional list of prior messages [{role, content}] used to give the
+        skills session context so follow-up questions can be answered accurately.
         """
         # Determine route
         if forced_route:
@@ -60,7 +64,7 @@ class AgentOrchestrator:
 
         # Execute chosen skill
         if decision.route == RouteType.SHIP30:
-            return self.ship30_skill.execute(query=user_query, topic=decision.topic)
+            return self.ship30_skill.execute(query=user_query, topic=decision.topic, history=history)
 
         elif decision.route == RouteType.ARTIFACT:
             target_format = decision.target_format or "html"
@@ -68,7 +72,8 @@ class AgentOrchestrator:
                 query=user_query,
                 target_format=target_format,
                 topic=decision.topic,
+                history=history,
             )
 
         else:  # RouteType.QA
-            return self.qa_skill.execute(query=user_query, guest_filter=guest_filter)
+            return self.qa_skill.execute(query=user_query, guest_filter=guest_filter, history=history)

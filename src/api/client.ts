@@ -5,6 +5,7 @@ export interface SendMessagePayload {
   provider?: ModelProvider;
   skill_hint?: SkillType;
   guest_filter?: string;
+  history?: Array<{ role: 'user' | 'assistant'; content: string }>;
 }
 
 export interface BackendMessageResponse {

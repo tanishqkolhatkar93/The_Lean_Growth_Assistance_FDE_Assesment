@@ -146,12 +146,15 @@ class TestPhase9Resilience(unittest.TestCase):
 
     def test_ollama_unavailable_raises_or_falls_back(self):
         """Tests handling when local Ollama daemon is unreachable."""
-        # When fallback is disabled: raises ProviderUnavailableError
+        # When fallback is disabled: must raise a provider-availability failure.
+        # Depending on the OS/network stack an unreachable port may surface as a
+        # connection-refused (ProviderUnavailableError) or a connect timeout
+        # (ModelTimeoutError), so we accept either availability-failure subclass.
         strict_provider = OllamaLLMProvider(
             base_url="http://127.0.0.1:59999",  # non-existent port
             fallback_to_offline=False,
         )
-        with self.assertRaises(ProviderUnavailableError):
+        with self.assertRaises((ProviderUnavailableError, ModelTimeoutError)):
             strict_provider.generate(prompt="Test prompt", timeout=1.0)
 
         # When fallback is enabled: gracefully returns deterministic synthesized output

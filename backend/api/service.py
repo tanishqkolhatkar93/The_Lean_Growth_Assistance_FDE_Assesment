@@ -27,6 +27,7 @@ from backend.llm.exceptions import (
     ProviderUnavailableError,
 )
 from backend.llm.provider import (
+    AnthropicLLMProvider,
     GeminiLLMProvider,
     OllamaLLMProvider,
     get_llm_provider,
@@ -173,11 +174,31 @@ class ChatAPIService:
         request_id = f"req-{uuid.uuid4().hex[:12]}"
         error_type: Optional[str] = None
 
+        # Build multi-turn conversation history from prior persisted messages so
+        # follow-up questions are answered with session context (4.1).
+        history: List[Dict[str, str]] = []
+        if req.history:
+            history = [
+                {"role": str(h.get("role", "user")), "content": str(h.get("content", ""))}
+                for h in req.history
+                if isinstance(h, dict) and h.get("content")
+            ]
+        else:
+            # Fallback: derive history from the persisted messages in this session,
+            # excluding the assistant response (not yet persisted) and the current
+            # user message just stored.
+            prior_records = self.repository.get_messages_by_session_id(session_id)
+            for r in prior_records:
+                if r.message_id == user_msg_id:
+                    continue
+                history.append({"role": r.role, "content": r.content})
+
         try:
             agent_res = orchestrator.process(
                 user_query=req.content,
                 forced_route=forced_route,
                 guest_filter=req.guest_filter,
+                history=history[-10:] if history else None,  # cap to recent context
             )
         except Exception as e:
             error_type = type(e).__name__
@@ -330,6 +351,9 @@ class ChatAPIService:
         gemini_p = GeminiLLMProvider()
         gemini_ok = gemini_p.health_check()
 
+        anthropic_p = AnthropicLLMProvider()
+        anthropic_ok = anthropic_p.health_check()
+
         return [
             ModelOptionResponse(
                 provider="ollama",
@@ -350,5 +374,15 @@ class ChatAPIService:
                 badge="Cloud Provider",
                 description="Google GenAI Cloud inference with server-side API key protection",
                 status_message="Cloud API key configured" if gemini_ok else "GEMINI_API_KEY is not set or is placeholder",
+            ).to_dict(),
+            ModelOptionResponse(
+                provider="anthropic",
+                model_name=anthropic_p.model,
+                display_name="Anthropic Claude",
+                type="cloud",
+                status="available" if anthropic_ok else "unavailable",
+                badge="Cloud Provider",
+                description="Anthropic Claude Cloud inference via the Claude Agent SDK",
+                status_message="ANTROPIC_API_KEY configured (Claude Agent backend active)" if anthropic_ok else "ANTHROPIC_API_KEY is not set or is placeholder",
             ).to_dict(),
         ]

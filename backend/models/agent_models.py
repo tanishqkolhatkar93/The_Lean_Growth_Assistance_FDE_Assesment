@@ -15,6 +15,7 @@ class RouteType(str, Enum):
 class ProviderType(str, Enum):
     OLLAMA = "ollama"
     GEMINI = "gemini"
+    ANTHROPIC = "anthropic"
     DETERMINISTIC = "deterministic"
 
 

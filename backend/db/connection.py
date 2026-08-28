@@ -52,7 +52,7 @@ class DatabaseConnection:
             db_path = os.getenv("SQLITE_DB_PATH", ":memory:")
             if db_path != ":memory:":
                 os.makedirs(os.path.dirname(db_path), exist_ok=True)
-            self._sqlite_conn = sqlite3.connect(db_path)
+            self._sqlite_conn = sqlite3.connect(db_path, check_same_thread=False)
             self._sqlite_conn.row_factory = sqlite3.Row
             self._sqlite_conn.execute("PRAGMA foreign_keys = ON;")
             logger.info(f"Connected to local SQLite storage ({db_path}).")

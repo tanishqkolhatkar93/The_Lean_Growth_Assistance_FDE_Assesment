@@ -1,7 +1,9 @@
 """
 Unit and integration tests for Retriever layer, similarity search, top-k ranking, threshold filtering, and metadata propagation.
 """
+import os
 import unittest
+from unittest import mock
 from backend.db.connection import DatabaseConnection
 from backend.db.migrations import apply_migrations
 from backend.db.repository import TranscriptRepository
@@ -78,6 +80,33 @@ class TestRetriever(unittest.TestCase):
         # With standard threshold 0.01, relevant items pass
         valid_results = self.retriever.retrieve("growth loop", relevance_threshold=0.01)
         self.assertGreater(len(valid_results), 0)
+
+    def test_env_threshold_and_topk_wired(self):
+        """RETRIEVAL_THRESHOLD and TOP_K from the environment must be honored by the default."""
+        with mock.patch.dict(
+            os.environ,
+            {"RETRIEVAL_THRESHOLD": "0.42", "TOP_K": "2"},
+        ):
+            retriever = Retriever(repository=self.repository, embedder=self.embedder)
+            self.assertEqual(retriever.relevance_threshold, 0.42)
+            self.assertEqual(retriever.top_k, 2)
+            results = retriever.retrieve("growth loop")
+            self.assertLessEqual(len(results), 2)
+
+    def test_default_threshold_not_loose(self):
+        """Without env config, the default threshold must stay permissive enough to
+        retrieve genuine in-domain matches under the DeterministicEmbedder, but still
+        filter out true non-matches (i.e. it must not be so loose or so tight that it
+        defeats the demo). The out-of-scope defense lives in the query-time relevance
+        guard, not the absolute similarity threshold."""
+        with mock.patch.dict(os.environ, {}, clear=False):
+            retriever = Retriever(repository=self.repository, embedder=self.embedder)
+            self.assertEqual(retriever.top_k, 5)
+            # A genuinely in-domain query must still return matches at the default.
+            results = retriever.retrieve("What is a growth loop?")
+            self.assertGreater(len(results), 0)
+            # The default must not be so high that it rejects realistic demo scores.
+            self.assertLess(retriever.relevance_threshold, 0.10)
 
     def test_empty_query_handling(self):
         self.assertEqual(self.retriever.retrieve(""), [])

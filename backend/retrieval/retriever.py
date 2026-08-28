@@ -2,6 +2,7 @@
 Retriever layer for vector similarity search, Top-K retrieval, relevance filtering, and source metadata propagation.
 """
 import logging
+import os
 from typing import Any, Dict, List, Optional
 from backend.db.repository import TranscriptRepository
 from backend.models.models import SearchResult, SourceCitation
@@ -10,7 +11,18 @@ from backend.retrieval.embedder import BaseEmbedder, get_embedder
 logger = logging.getLogger("backend.retrieval.retriever")
 
 DEFAULT_TOP_K = 5
-DEFAULT_RELEVANCE_THRESHOLD = 0.05
+# The runtime default relevance threshold (cosine similarity). .env's
+# RETRIEVAL_THRESHOLD is honored when set; otherwise this value applies.
+#
+# NOTE (trade-off): the keyless demo uses the DeterministicEmbedder, whose score
+# distribution is heavily compressed (genuine matches fall roughly in 0.02-0.35,
+# and even clearly in-domain queries can score as low as ~0.05) — any meaningful
+# absolute threshold would reject valid grounded answers. We therefore keep a
+# permissive default of 0.01 (it only filters out true non-matches) and rely on the
+# retrieval relevance guard (backend/retrieval/qa.py), which is the primary defense,
+# to decline out-of-scope queries. Operators with calibrated cloud embeddings
+# (Gemini) can raise this via RETRIEVAL_THRESHOLD (e.g. 0.35).
+DEFAULT_RELEVANCE_THRESHOLD = 0.01
 
 
 class Retriever:
@@ -23,13 +35,25 @@ class Retriever:
         self,
         repository: Optional[TranscriptRepository] = None,
         embedder: Optional[BaseEmbedder] = None,
-        top_k: int = DEFAULT_TOP_K,
-        relevance_threshold: float = DEFAULT_RELEVANCE_THRESHOLD,
+        top_k: Optional[int] = None,
+        relevance_threshold: Optional[float] = None,
     ):
         self.repository = repository or TranscriptRepository()
         self.embedder = embedder or get_embedder("auto")
-        self.top_k = top_k
-        self.relevance_threshold = relevance_threshold
+        # Honor explicit args first, then .env configuration (TOP_K, RETRIEVAL_THRESHOLD),
+        # then code defaults. This makes operator-set values actually take effect.
+        try:
+            env_top_k = int(os.getenv("TOP_K", ""))
+        except (TypeError, ValueError):
+            env_top_k = DEFAULT_TOP_K
+        try:
+            env_threshold = float(os.getenv("RETRIEVAL_THRESHOLD", ""))
+        except (TypeError, ValueError):
+            env_threshold = DEFAULT_RELEVANCE_THRESHOLD
+        self.top_k = top_k if top_k is not None else env_top_k
+        self.relevance_threshold = (
+            relevance_threshold if relevance_threshold is not None else env_threshold
+        )
 
     def retrieve(
         self,

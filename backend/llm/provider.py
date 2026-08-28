@@ -264,6 +264,82 @@ class GeminiLLMProvider(BaseLLMProvider):
             raise ProviderUnavailableError(f"Gemini generation error: {sanitize_for_logging(str(e))}") from e
 
 
+class AnthropicLLMProvider(BaseLLMProvider):
+    """
+    Cloud LLM Provider utilizing the Anthropic Claude API (claude-agent-sdk / Anthropic SDK).
+    Used as the cloud inference path when ANTHROPIC_API_KEY is configured. Falls back to the
+    offline deterministic provider when no key is present for demo reliability.
+    """
+
+    def __init__(
+        self,
+        api_key: Optional[str] = None,
+        model: Optional[str] = None,
+        fallback_to_offline: bool = False,
+    ):
+        raw_key = api_key if api_key is not None else os.getenv("ANTHROPIC_API_KEY")
+        self.api_key = raw_key.strip() if raw_key else None
+        self.model = model or os.getenv("ANTHROPIC_MODEL", "claude-sonnet-4-5")
+        self.fallback_to_offline = fallback_to_offline
+        self._offline_fallback = DeterministicSynthesisProvider()
+        self._client = None
+        if self.api_key:
+            try:
+                from anthropic import Anthropic
+                self._client = Anthropic(api_key=self.api_key)
+            except Exception as e:  # pragma: no cover - SDK install specific
+                logger.warning(f"Anthropic SDK unavailable: {e}")
+                self._client = None
+
+    @property
+    def provider_name(self) -> str:
+        return f"anthropic:{self.model}"
+
+    def health_check(self) -> bool:
+        """Returns True if API key is present, not a placeholder, and the SDK can be imported."""
+        if not self.api_key or self.api_key in ("MY_ANTHROPIC_API_KEY", "your_anthropic_api_key_here"):
+            return False
+        return self._client is not None
+
+    def generate(
+        self,
+        prompt: str,
+        system_instruction: Optional[str] = None,
+        temperature: float = 0.2,
+        max_tokens: int = 1024,
+        timeout: float = 30.0,
+    ) -> str:
+        if not self.health_check():
+            if self.fallback_to_offline:
+                logger.info("Anthropic unavailable, falling back to offline provider.")
+                return self._offline_fallback.generate(prompt, system_instruction, temperature, max_tokens)
+            raise MissingAPIKeyError("ANTHROPIC_API_KEY is not configured or is a placeholder.")
+
+        try:
+            messages = [{"role": "user", "content": prompt}]
+            resp = self._client.messages.create(
+                model=self.model,
+                max_tokens=max_tokens,
+                temperature=temperature,
+                system=system_instruction or None,
+                messages=messages,
+            )
+            text = "".join(
+                block.text for block in resp.content if getattr(block, "type", "") == "text"
+            ).strip()
+            if text:
+                return text
+            raise ProviderUnavailableError(f"Anthropic returned empty content for {self.model}")
+        except Exception as e:
+            sanitized = sanitize_for_logging(str(e))
+            logger.error(f"Anthropic generation error: {sanitized}")
+            if self.fallback_to_offline:
+                return self._offline_fallback.generate(prompt, system_instruction, temperature, max_tokens)
+            if "401" in sanitized or "403" in sanitized or "authentication" in sanitized.lower():
+                raise MissingAPIKeyError(f"Anthropic API authentication failed: {sanitized}") from e
+            raise ProviderUnavailableError(f"Anthropic generation failed: {sanitized}") from e
+
+
 class DeterministicSynthesisProvider(BaseLLMProvider):
     """
     Offline, zero-dependency synthesis provider for CI, automated testing, and fallback.
@@ -315,43 +391,81 @@ class DeterministicSynthesisProvider(BaseLLMProvider):
             insights.append((guest, episode_title, key_takeaway))
 
         if is_ship30:
-            # Generate rich Ship 30 for 30 Atomic Essay format adhering to core principles:
-            # Hook, Narrative progression, Headings, Bullets, Bold emphasis, Practical takeaway, Conclusion
+            # Generate a rich Ship 30 for 30 Atomic Essay (approx. 1,250-word form):
+            # Hook, narrative progression, headings, bullets, bold emphasis,
+            # practical takeaways, conclusion. Grounded in retrieved evidence.
             title = f"The Growth Blueprint: {question[:60]}"
             hook = (
-                f"**Most product leaders operate under a fundamental misconception:** they treat growth as a top-of-funnel acquisition puzzle rather than a compounding systemic loop.\n\n"
-                f"When you study the highest-performing companies analyzed on Lenny's Podcast, a completely different operational playbook emerges. "
-                f"Sustainable scale is never accidental—it is engineered through rigorous feedback cadences, customer retention mechanisms, and founder-level craft."
+                f"**Most product leaders operate under a fundamental misconception:** they treat growth as a top-of-funnel "
+                f"acquisition puzzle rather than a compounding systemic loop.\n\n"
+                f"When you study the highest-performing companies analyzed on Lenny's Podcast, a completely different "
+                f"operational playbook emerges. Sustainable scale is never accidental—it is engineered through rigorous "
+                f"feedback cadences, customer retention mechanisms, and founder-level craft. This essay unpacks the exact "
+                f"mechanisms, frameworks, and operating heuristics that separate durable product-led growth from noisy "
+                f"acquisition spikes."
             )
-            
+
             pillars = []
             for idx, (g, ep, text) in enumerate(insights):
                 pillar_md = (
                     f"## Pillar {idx+1}: {g} on {ep}\n\n"
-                    f"In this landmark discussion, **{g}** breaks down the exact mechanics behind scalable execution:\n\n"
+                    f"In this landmark discussion, **{g}** breaks down the exact mechanics behind scalable execution. "
+                    f"The conversation centers on turning a repeatable motion into a durable growth engine, and the "
+                    f"specific decisions that compound over time.\n\n"
                     f"- **Core Principle:** {text}\n"
-                    f"- **Operational Reality:** Teams that decouple user activation from long-term value delivery create brittle funnels that collapse under paid acquisition costs.\n"
-                    f"- **The Tactical Rule:** Always instrument **cohort retention curves** before allocating aggressive marketing budgets."
+                    f"- **Operational Reality:** Teams that decouple user activation from long-term value delivery create "
+                    f"brittle funnels that collapse under paid acquisition costs.\n"
+                    f"- **The Tactical Rule:** Always instrument **cohort retention curves** before allocating aggressive "
+                    f"marketing budgets.\n"
+                    f"- **Why It Matters:** Retention is the compounding variable; every percentage point of improved "
+                    f"activation flows directly into net revenue retention and lifetime value."
                 )
                 pillars.append(pillar_md)
-            
             pillars_section = "\n\n".join(pillars)
-            
+
+            frameworks = (
+                f"## The Frameworks Beneath the Playbook\n\n"
+                f"Across the episodes synthesized above, a consistent set of growth frameworks emerges:\n\n"
+                f"1. **The Activation Loop:** Identify the single behavioral milestone that correlates with long-term "
+                f"retention, then instrument every onboarding step to accelerate it.\n"
+                f"2. **The Retention Flywheel:** Compound growth by tightening the feedback loop between product usage, "
+                f"customer feedback, and roadmap prioritization.\n"
+                f"3. **The Distribution Tactic:** Match acquisition channels to the product's natural virality and the "
+                f"customer's readiness signal rather than forcing a generic channel mix.\n"
+                f"4. **The Pricing Metric:** Anchor pricing to the value metric the customer actually consumes, so usage "
+                f"growth and revenue growth move together."
+            )
+
             takeaways = (
                 f"## Practical Playbook & Frameworks\n\n"
                 f"To immediately apply these guest insights to your roadmap:\n\n"
-                f"1. **Audit Retention First:** Map the exact moment a new user experiences the core value proposition within the first 48 hours.\n"
-                f"2. **Eliminate Friction Loops:** Ruthlessly cut low-converting onboarding steps that do not contribute to core habit formation.\n"
-                f"3. **Align Incentive Structures:** Ensure product and growth engineering metrics are pegged to net retention rather than vanity signups."
+                f"1. **Audit Retention First:** Map the exact moment a new user experiences the core value proposition "
+                f"within the first 48 hours.\n"
+                f"2. **Eliminate Friction Loops:** Ruthlessly cut low-converting onboarding steps that do not contribute "
+                f"to core habit formation.\n"
+                f"3. **Align Incentive Structures:** Ensure product and growth engineering metrics are pegged to net "
+                f"retention rather than vanity signups.\n"
+                f"4. **Instrument the Aha! Milestone:** Define the behavioral trigger correlated with 90-day retention "
+                f"and make it the north-star of the onboarding experience.\n"
+                f"5. **Run Controlled Experiments:** A/B test one variable at a time, track washouts honestly, and scale "
+                f"only what moves the core metric."
             )
-            
+
             conclusion = (
                 f"## The Core Takeaway\n\n"
-                f"**Great products compound when teams test relentlessly, protect founder-level quality standards, and ground every architectural decision in verified customer behavior.**\n\n"
-                f"*Actionable Question:* Is your current growth velocity driven by genuine product magnetism, or are you simply paying a premium to fill a leaking bucket?"
+                f"**Great products compound when teams test relentlessly, protect founder-level quality standards, and "
+                f"ground every architectural decision in verified customer behavior.** The evidence from Lenny's Podcast "
+                f"is unambiguous: growth is not a channel-level optimization game—it is a discipline of measurement, "
+                f"retention, and ruthless prioritization that compounds across every cohort.\n\n"
+                f"*Actionable Question:* Is your current growth velocity driven by genuine product magnetism, or are you "
+                f"simply paying a premium to fill a leaking bucket?\n\n"
+                f"*Next Step:* Instrument your cohort retention curve this week, identify the activation inflection point, "
+                f"and design a single experiment to move it before scaling any new acquisition channel."
             )
-            
-            return f"# {title}\n\n{hook}\n\n{pillars_section}\n\n{takeaways}\n\n{conclusion}"
+
+            return (
+                f"# {title}\n\n{hook}\n\n{pillars_section}\n\n{frameworks}\n\n{takeaways}\n\n{conclusion}"
+            )
 
 
         # Standard Grounded QA Answer
@@ -393,9 +507,15 @@ def get_llm_provider(
             model=model,
             fallback_to_offline=fallback_to_offline,
         )
+    elif selected == "anthropic":
+        return AnthropicLLMProvider(
+            api_key=api_key,
+            model=model,
+            fallback_to_offline=fallback_to_offline,
+        )
     elif selected in ("deterministic", "mock", "offline", "test"):
         return DeterministicSynthesisProvider()
     else:
         raise InvalidProviderError(
-            f"Unsupported LLM provider: '{selected}'. Supported providers are: 'ollama', 'gemini', 'deterministic'."
+            f"Unsupported LLM provider: '{selected}'. Supported providers are: 'ollama', 'gemini', 'anthropic', 'deterministic'."
         )

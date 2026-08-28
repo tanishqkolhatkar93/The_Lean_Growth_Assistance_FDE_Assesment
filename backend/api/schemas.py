@@ -22,9 +22,10 @@ class CreateSessionRequest:
 @dataclass
 class SendMessageRequest:
     content: str
-    provider: Optional[str] = "ollama"  # 'ollama' | 'gemini' | 'deterministic'
+    provider: Optional[str] = "ollama"  # 'ollama' | 'gemini' | 'anthropic' | 'deterministic'
     skill_hint: Optional[str] = None    # 'qa' | 'ship30' | 'artifact'
     guest_filter: Optional[str] = None
+    history: Optional[List[Dict[str, Any]]] = None  # prior messages: [{role, content}, ...]
 
     @classmethod
     def from_dict(cls, data: Dict[str, Any]) -> "SendMessageRequest":
@@ -36,6 +37,7 @@ class SendMessageRequest:
             provider=data.get("provider") or "ollama",
             skill_hint=data.get("skill_hint"),
             guest_filter=data.get("guest_filter"),
+            history=data.get("history") if isinstance(data.get("history"), list) else None,
         )
 
 

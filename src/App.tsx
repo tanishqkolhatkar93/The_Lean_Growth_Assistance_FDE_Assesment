@@ -250,6 +250,10 @@ export default function App() {
         content: content.trim(),
         provider: selectedModel,
         skill_hint: skillHint,
+        history: (currentMessages || [])
+          .filter((m) => m.role === 'user' || m.role === 'assistant')
+          .slice(-10)
+          .map((m) => ({ role: m.role as 'user' | 'assistant', content: m.content })),
       });
 
       clearTimeout(evalTimer);

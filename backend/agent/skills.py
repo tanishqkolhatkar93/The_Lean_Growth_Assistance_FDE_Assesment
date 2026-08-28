@@ -65,13 +65,23 @@ OUTPUT SPECIFICATIONS:
 class QASkill:
     """
     Skill for answering product/growth questions with grounded citations.
+    Supports multi-turn context via an optional conversation history.
     """
 
     def __init__(self, qa_service: GroundedQAService):
         self.qa_service = qa_service
 
-    def execute(self, query: str, guest_filter: Optional[str] = None) -> AgentResponse:
-        qa_res = self.qa_service.answer_question(query, guest_filter=guest_filter)
+    def execute(
+        self,
+        query: str,
+        guest_filter: Optional[str] = None,
+        history: Optional[List[Dict[str, str]]] = None,
+    ) -> AgentResponse:
+        qa_res = self.qa_service.answer_question(
+            query,
+            guest_filter=guest_filter,
+            history=history,
+        )
         return AgentResponse(
             route=RouteType.QA,
             content=qa_res.answer,
@@ -83,6 +93,7 @@ class QASkill:
                 "retrieval_count": qa_res.retrieval_count,
                 "retrieval_latency_ms": qa_res.retrieval_latency_ms,
                 "llm_latency_ms": qa_res.llm_latency_ms,
+                "context_turns": len(history or []),
             },
         )
 
@@ -96,8 +107,20 @@ class Ship30Skill:
         self.retriever = retriever
         self.llm = llm
 
-    def execute(self, query: str, topic: Optional[str] = None) -> AgentResponse:
+    def execute(
+        self,
+        query: str,
+        topic: Optional[str] = None,
+        history: Optional[List[Dict[str, str]]] = None,
+    ) -> AgentResponse:
         search_topic = topic or query
+        # Enrich the search topic with recent user context for follow-up essays
+        if history:
+            recent_user = " ".join(
+                h.get("content", "") for h in history if h.get("role") == "user" and h.get("content")
+            )[-3:]
+            if recent_user:
+                search_topic = f"{recent_user} {search_topic}".strip()
         t_ret_start = time.time()
         chunks = self.retriever.retrieve(query=search_topic, top_k=5)
         ret_latency_ms = (time.time() - t_ret_start) * 1000.0
@@ -129,7 +152,11 @@ class Ship30Skill:
             f"Transcript Evidence from Lenny's Podcast:\n\n{context}\n\n"
             f"---\n"
             f"Topic for Ship 30 Essay: {search_topic}\n\n"
-            f"Write a high-impact, grounded 250-word Atomic Essay following the Ship 30 framework."
+            f"Write a high-impact, grounded Atomic Essay of approximately 1,250 words following the Ship 30 framework. "
+            f"Open with a strong magnetic hook, build a clear narrative progression across 3-5 themed sections with "
+            f"descriptive Markdown H2/H3 headings, use bullets and selective **bold emphasis** for scannability, "
+            f"include specific practical takeaways and guest-attributed frameworks, and close with a memorable "
+            f"'The Core Takeaway' section. Ground every claim strictly in the transcript evidence above."
         )
 
         t_llm_start = time.time()
@@ -137,6 +164,8 @@ class Ship30Skill:
             prompt=prompt,
             system_instruction=SHIP30_SYSTEM_PROMPT,
             temperature=0.3,
+            max_tokens=2200,
+            timeout=180.0,
         )
         llm_latency_ms = (time.time() - t_llm_start) * 1000.0
 
@@ -179,8 +208,20 @@ class ArtifactSkill:
         self.retriever = retriever
         self.llm = llm
 
-    def execute(self, query: str, target_format: str = "html", topic: Optional[str] = None) -> AgentResponse:
+    def execute(
+        self,
+        query: str,
+        target_format: str = "html",
+        topic: Optional[str] = None,
+        history: Optional[List[Dict[str, str]]] = None,
+    ) -> AgentResponse:
         search_topic = topic or query
+        if history:
+            recent_user = " ".join(
+                h.get("content", "") for h in history if h.get("role") == "user" and h.get("content")
+            )[-3:]
+            if recent_user:
+                search_topic = f"{recent_user} {search_topic}".strip()
         t_ret_start = time.time()
         chunks = self.retriever.retrieve(query=search_topic, top_k=5)
         ret_latency_ms = (time.time() - t_ret_start) * 1000.0

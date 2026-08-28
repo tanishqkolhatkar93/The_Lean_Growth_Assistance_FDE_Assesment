@@ -1,0 +1,19 @@
+# Python runtime dependencies for the Lenny Growth Assistant backend.
+# The backend runs as a FastAPI (ASGI) application served by uvicorn.
+#
+# NOTE: The core app uses only the Python standard library plus the listed
+# optional cloud/SDK dependencies. LLM providers fall back gracefully to the
+# offline deterministic provider when their API keys / SDKs are unavailable,
+# so the app runs even without these installed.
+
+fastapi>=0.110
+uvicorn>=0.30
+pydantic>=2.0
+python-dotenv>=1.0
+
+# PostgreSQL + pgvector persistence (optional but required for production).
+psycopg2-binary>=2.9
+
+# Anthropic Claude Agent SDK — used for the cloud agent backend. Guarded at
+# import time; the app degrades to the rule-based router when not installed.
+anthropic>=0.40

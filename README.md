@@ -19,11 +19,11 @@ An executive-grade, production-ready conversational AI assistant that ingests, i
                         ┌───────────────────┐
                         │  Express.js Proxy │
                         └─────────┬─────────┘
-                                  │ Subprocess IPC
+                                  │ HTTP (proxy to FastAPI)
                                   ▼
                         ┌───────────────────┐
-                        │ Python AI Core    │
-                        │ (APIRouter)       │
+                        │ FastAPI + uvicorn │
+                        │  Python AI Core   │
                         └─────────┬─────────┘
                                   │
                                   ▼
@@ -56,9 +56,11 @@ An executive-grade, production-ready conversational AI assistant that ingests, i
 
 - **Node.js**: Version 18+ or 20+
 - **Python**: Version 3.10+
+- **Python backend deps**: Install with `python3 -m pip install -r backend/requirements.txt` (FastAPI, uvicorn, psycopg2, anthropic)
 - **Docker & Docker Compose**: (Optional, for containerized deployment)
-- **Ollama**: (Optional, for local inference)
+- **Ollama**: (Optional, for local inference — mandatory for the local demo)
 - **Google Gemini API Key**: (Optional, for cloud inference via `gemini-2.5-flash`)
+- **Anthropic API Key**: (Optional, for Claude cloud inference + the Claude Agent backend)
 
 ---
 
@@ -70,8 +72,17 @@ An executive-grade, production-ready conversational AI assistant that ingests, i
 npm install
 
 # (Optional) Verify Python environment
-python3 --version
+python3 --version   # macOS/Linux
+# python --version  # Windows
+
+# Install Python backend dependencies (FastAPI, uvicorn, psycopg2, etc.)
+# macOS/Linux:
+python3 -m pip install -r backend/requirements.txt
+# Windows:
+# python -m pip install -r backend/requirements.txt
 ```
+
+> **Cross-platform note:** This project supports macOS, Linux, and Windows. On Windows, use `python` in place of `python3` in all commands (e.g. `python -m backend.retrieval.ingest`). The Node proxy (`server.ts`) auto-detects the correct Python command at runtime — it prefers `python3`/`python` on macOS/Linux and `python`/`py` on Windows, and also honors a `PYTHON_CMD` environment variable to override the detection.
 
 ### 2. Configure Environment Variables
 Copy `.env.example` to `.env`:
@@ -85,9 +96,17 @@ Edit `.env` to configure your preferred providers and database credentials:
 GEMINI_API_KEY=your_gemini_api_key_here
 GEMINI_MODEL=gemini-2.5-flash
 
-# Optional: Local Ollama Provider
+# Optional: Anthropic Claude Cloud Provider + Claude Agent backend
+ANTHROPIC_API_KEY=your_anthropic_api_key_here
+ANTHROPIC_MODEL=claude-sonnet-4-5
+AGENT_BACKEND=auto   # 'auto' (Claude agent when key present) | 'disabled'
+
+# Optional: Local Ollama Provider (default / mandatory for local demo)
 OLLAMA_BASE_URL=http://localhost:11434
-OLLAMA_MODEL=llama3.2
+OLLAMA_MODEL=llama3:latest
+
+# Optional: default inference provider when none selected per request
+LLM_PROVIDER=ollama   # 'ollama' | 'gemini' | 'anthropic' | 'deterministic'
 
 # Database Connection (PostgreSQL + pgvector or local SQLite fallback)
 DATABASE_URL=postgresql://postgres:postgres@localhost:5432/lenny_growth
@@ -96,6 +115,7 @@ SQLITE_DB_PATH=backend/data/lenny_assistant.db
 
 # App Configuration
 PORT=3000
+PYTHON_API_PORT=8000   # internal FastAPI (uvicorn) backend port
 APP_URL=http://localhost:3000
 ```
 
@@ -107,13 +127,13 @@ The knowledge base can ingest transcripts from raw Markdown files (`.md`) or str
 
 ```bash
 # Ingest transcripts from the agent-transcripts directory
-python3 -m backend.data.loader --input agent-transcripts
+python3 -m backend.retrieval.ingest --data-dir agent-transcripts
 
 # Ingest transcripts from the data/raw directory
-python3 -m backend.data.loader --input data/raw
+python3 -m backend.retrieval.ingest --data-dir data/raw
 
 # Dry run / inspection mode
-python3 -m backend.data.loader --input agent-transcripts --dry-run
+python3 -m backend.retrieval.ingest --data-dir agent-transcripts --dry-run
 ```
 
 **Features:**
@@ -131,9 +151,9 @@ python3 -m backend.data.loader --input agent-transcripts --dry-run
    ```bash
    ollama serve
    ```
-3. Pull the default recommended model:
+3. Pull the default recommended model (used by `.env`):
    ```bash
-   ollama pull llama3.2
+   ollama pull llama3:latest
    ```
 
 ### Google Gemini Setup (Cloud Provider)
@@ -144,7 +164,19 @@ python3 -m backend.data.loader --input agent-transcripts --dry-run
    ```
 
 ### Deterministic Offline Synthesis (Built-in Fallback)
-If neither Ollama nor Gemini is available, the system automatically uses its internal deterministic synthesis engine to ensure zero-crash evaluation and testing.
+If neither Ollama nor Gemini (nor Anthropic) is available, the system automatically uses its internal deterministic synthesis engine to ensure zero-crash evaluation and testing.
+
+### Anthropic Claude Provider & Agent Backend (Cloud Provider)
+The system includes an **Anthropic Claude provider** (`ANTHROPIC_API_KEY`) and an agent layer built on the **Anthropic Claude Agent SDK**.
+- Set `ANTHROPIC_API_KEY` (and optional `ANTHROPIC_MODEL`, default `claude-sonnet-4-5`) to enable live Claude inference and the Claude agent backend.
+- Without a key, the **rule-based agent router** is used automatically (keyless demo fallback) so the app always works.
+- Control the active agent backend with `AGENT_BACKEND` (`auto` | `disabled`). Inspect the active backend at `GET /api/agent/backend`.
+
+### Flexible LLM Provider Toggle
+Select the inference provider per request (or globally via the `LLM_PROVIDER` env var): `ollama` (local), `gemini` (cloud), `anthropic` (cloud), or `deterministic` (offline). Available providers and their health are surfaced at `GET /api/models`.
+
+### FastAPI (Primary Backend)
+The Python backend runs as a **FastAPI** app (`backend/api/fastapi_app.py`) served by uvicorn. The Node/Express server (`server.ts`) starts it as the primary backend and proxies all `/api/*` and `/health*` traffic to it over HTTP. Interactive API docs are auto-generated at `https://localhost:<PYTHON_API_PORT>/docs` (default port `8000`) and OpenAPI schema at `/openapi.json`.
 
 ---
 
@@ -173,17 +205,19 @@ Access the application at `http://localhost:3000`.
 
 ## Testing & Quality Assurance
 
-Run the comprehensive 76-test suite covering retrieval, routing, skills, security, and resilience:
+Run the comprehensive 87-test suite covering retrieval, routing, skills, security, and resilience:
 
 ```bash
 python3 -m unittest discover backend/tests
 ```
 
+On Windows, use `python` instead: `python -m unittest discover backend/tests`.
+
 ### Test Suite Coverage:
 - **API Tests (`test_api.py`):** Health check, session creation, message routing, artifact endpoints.
 - **Database & Persistence Tests (`test_persistence.py`):** PostgreSQL/SQLite migrations, session isolation.
 - **Ingestion & Idempotency Tests (`test_loader.py`, `test_idempotency.py`):** Sponsor stripping, chunking, hash-based deduplication.
-- **Retrieval & Grounding Tests (`test_retriever.py`, `test_qa.py`):** Dense vector search, relevance thresholding, guest attribution.
+- **Retrieval & Grounding Tests (`test_retriever.py`, `test_qa.py`):** Dense vector search, relevance thresholding, guest attribution, and the out-of-scope relevance guard — declining irrelevant queries instead of citing coincidental matches, while avoiding over-declining genuine questions under semantic embedders.
 - **Agent Routing Tests (`test_agent_routing.py`):** Intent classification for QA, Ship30, and Artifact routes.
 - **Artifact Generation Tests (`test_phase7_artifacts.py`):** Markdown essay and HTML component generation and persistence.
 - **Artifact Security Tests (`test_phase8_security.py`):** Defense-in-depth validation against script injection, event handlers, javascript URIs, and iframe escaping.
@@ -236,8 +270,10 @@ HTML/Markdown artifacts generated by the model undergo multi-layered protection:
 | :--- | :--- |
 | **Ollama connection refused** | Ensure Ollama is running (`ollama serve`) or switch to Gemini Cloud / Deterministic mode in the Model Selector. |
 | **Gemini API Key missing** | Add `GEMINI_API_KEY=your_key` to `.env` or select Ollama / Offline mode. |
+| **Anthropic API key missing** | Add `ANTHROPIC_API_KEY=your_key` to `.env` to enable Claude; otherwise the rule-based agent router + deterministic/offline fallback is used automatically. |
+| **FastAPI backend not ready** | Ensure Python deps are installed (`python3 -m pip install -r backend/requirements.txt`) so `fastapi`/`uvicorn` are present; the Express proxy waits for the FastAPI backend on `PYTHON_API_PORT` (default 8000). |
 | **PostgreSQL connection failure** | The application automatically falls back to local SQLite storage when `DB_FALLBACK_TO_SQLITE=true`. |
-| **Empty or ungrounded responses** | Verify transcripts have been ingested using `python3 -m backend.data.loader --input agent-transcripts`. |
+| **Empty or ungrounded responses** | Verify transcripts have been ingested using `python3 -m backend.retrieval.ingest --data-dir agent-transcripts` (`python` on Windows). |
 | **Port 3000 already in use** | Ensure no existing process is running on port 3000 (`lsof -i :3000`). |
 
 ---
@@ -248,17 +284,17 @@ HTML/Markdown artifacts generated by the model undergo multi-layered protection:
 .
 ├── agent-transcripts/          # Podcast transcript knowledge source files
 ├── backend/
-│   ├── agent/                  # Agent router and specialized skills (QA, Ship30, Artifact)
-│   ├── api/                    # REST API router, service layer, CLI bridge, schemas
+│   ├── agent/                  # Agent router, Claude Agent SDK integration, skills (QA, Ship30, Artifact)
+│   ├── api/                    # FastAPI app, REST router, service layer, CLI bridge, schemas
 │   ├── data/                   # Data loader, cleaner, chunker, and database storage
 │   ├── db/                     # PostgreSQL + pgvector connection, migrations, repository
 │   ├── eval/                   # Evaluation runner and benchmark datasets
-│   ├── llm/                    # Provider abstraction (Ollama, Gemini, Deterministic)
+│   ├── llm/                    # Provider abstraction (Ollama, Gemini, Anthropic, Deterministic)
 │   ├── models/                 # Data models (TranscriptChunk, QAResponse, Session, Artifact)
 │   ├── observability/          # Structured telemetry logger and secret scrubbing engine
 │   ├── retrieval/              # Dense vector retriever, embeddings, GroundedQAService
 │   ├── security/               # Defense-in-depth HTML sanitizer and CSP definitions
-│   └── tests/                  # 76-test unit and integration test suite
+│   └── tests/                  # 87-test unit and integration test suite
 ├── docs/                       # PRD, Architecture, and UI/UX Design System documents
 ├── src/                        # React 18 frontend components, styles, and API client
 ├── Dockerfile                  # Multi-stage production container build

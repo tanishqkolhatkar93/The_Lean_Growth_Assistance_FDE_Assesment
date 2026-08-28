@@ -5,6 +5,7 @@ import argparse
 import logging
 import sys
 from backend.db.connection import get_db_connection
+from backend.db.repository import TranscriptRepository
 from backend.retrieval.embedder import get_embedder
 from backend.retrieval.pipeline import IngestionPipeline
 
@@ -85,12 +86,14 @@ def main():
     try:
         db = get_db_connection(database_url=args.db_url)
         embedder = get_embedder(args.embedder)
+        repository = TranscriptRepository(db)
 
         pipeline = IngestionPipeline(
             data_dir=args.data_dir,
             chunk_size=args.chunk_size,
             chunk_overlap=args.overlap,
             embedder=embedder,
+            repository=repository,
             force_reingest=args.force,
             dry_run=args.dry_run
         )
